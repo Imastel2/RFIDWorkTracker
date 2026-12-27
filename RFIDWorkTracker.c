@@ -41,7 +41,14 @@ int main()
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
 
     while (true) {
-        printf("Hello, world!\n");
-        sleep_ms(1000);
+        int command = getchar();
+        if (command == '1') {
+            cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
+            printf("LED ON\n");
+        }
+        else if (command == '0') {
+            cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
+            printf("LED OFF\n");    
+        }
     }
 }
