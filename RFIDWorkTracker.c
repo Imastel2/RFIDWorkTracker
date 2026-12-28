@@ -12,7 +12,14 @@
 #define PIN_SCK  18
 #define PIN_MOSI 19
 
+void printDuration(const char *label, int64_t durationUs) {
+    int64_t elapsedSeconds = durationUs / 1000000;
+    int hours = elapsedSeconds / 3600;
+    int minutes = (elapsedSeconds % 3600) / 60;
+    int seconds = elapsedSeconds % 60;
 
+    printf("%s: %02d:%02d:%02d\n", label, hours, minutes, seconds);
+}
 
 
 int main()
@@ -37,18 +44,57 @@ int main()
     gpio_put(PIN_CS, 1);
     // For more examples of SPI use see https://github.com/raspberrypi/pico-examples/tree/master/spi
 
-    // Example to turn on the Pico W LED
-    cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
+    bool clockedIn = false;
+    // absolute_time_t: data type provided by Pico SDK for representing timestamps from
+    // its monotonic system timer
+    absolute_time_t clockInTime;
+    int64_t totalElapsedUs = 0;
+    cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
+    // tracks when we last reported the current session duration
+    absolute_time_t lastUpdateTime = get_absolute_time();
 
     while (true) {
-        int command = getchar();
-        if (command == '1') {
-            cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
-            printf("LED ON\n");
+        int command = getchar_timeout_us(0);
+
+        if (command == 's') {
+            if (clockedIn == false) {
+                clockedIn = true;
+
+                // capture the clock in timestamp
+                clockInTime = get_absolute_time();
+                lastUpdateTime = clockInTime;
+                cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
+                printf("Clocked IN\n");
+            }
+            else {
+                clockedIn = false;
+                cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
+
+                // gets the timestamp of the clock out time
+                absolute_time_t clockOutTime = get_absolute_time();
+
+                // absolute_time_diff_us() is provided by pico SDK
+                // it calculates elapsed time = End time - Start time
+                // assign it a 64 bit integer, 32 bit integer can only hold ~35 minutes while
+                // 64 can hold 292,000 years
+                int64_t elapsedUs = absolute_time_diff_us(clockInTime, clockOutTime);
+                totalElapsedUs += elapsedUs;
+
+                // displays an integer with at least two digits, with 0s for padding
+                printDuration("Session duration", elapsedUs);
+                printDuration("Total work time", totalElapsedUs);
+                printf("Clocked OUT\n");
+            }
         }
-        else if (command == '0') {
-            cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 0);
-            printf("LED OFF\n");    
+
+        if (clockedIn) {
+            absolute_time_t now = get_absolute_time();
+            if (absolute_time_diff_us(lastUpdateTime, now) >= 1000000) {
+                lastUpdateTime = now;
+                int64_t currentElapsedUs = absolute_time_diff_us(clockInTime, now);
+                printDuration("Current session", currentElapsedUs);
+            }
         }
+        sleep_ms(10);
     }
 }
